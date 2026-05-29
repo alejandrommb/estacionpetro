@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Localizador de Estaciones de Combustible</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+  <style>
+    :root { --primary: #e30613; --bg: #f5f7fa; --card: #fff; --text: #1a1a1a; --muted: #666; --border: #e0e0e0; --shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    * { box-sizing: border-box; margin: 0; padding: 0; } body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    header { background: var(--card); padding: 0.8rem 1.2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; box-shadow: var(--shadow); z-index: 1000; }
+    header h1 { font-size: 1.1rem; color: var(--primary); white-space: nowrap; }
+    .search-box { flex: 1; min-width: 200px; position: relative; }
+    .search-box input { width: 100%; padding: 0.6rem 1rem 0.6rem 2.2rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; }
+    .search-box::before { content: "🔍"; position: absolute; left: 0.7rem; top: 50%; transform: translateY(-50%); opacity: 0.6; }
+    main { flex: 1; display: grid; grid-template-columns: 340px 1fr; overflow: hidden; }
+    aside { background: var(--card); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+    .filters { padding: 1rem; border-bottom: 1px solid var(--border); background: #fafafa; }
+    .filter-group { margin-bottom: 0.8rem; }
+    .filter-group label { display: block; font-weight: 600; margin-bottom: 0.3rem; font-size: 0.85rem; }
+    .filter-group select, .filter-group input[type="text"] { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 6px; }
+    .checkboxes { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.3rem; }
+    .checkboxes label { font-weight: normal; display: flex; align-items: center; gap: 0.3rem; background: #eee; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.85rem; cursor: pointer; }
+    .controls { display: flex; justify-content: space-between; align-items: center; margin-top: 0.8rem; }
+    .btn { padding: 0.5rem 0.8rem; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; }
+    .btn-reset { background: #6c757d; color: #fff; } .btn-reset:hover { background: #5a6268; }
+    .count-badge { background: var(--primary); color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; }
+    .results-list { flex: 1; overflow-y: auto; padding: 0.5rem; display: none; } .results-list.active { display: block; }
+    .station-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem; margin-bottom: 0.8rem; cursor: pointer; transition: 0.2s; }
+    .station-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--primary); }
+    .station-card h3 { color: var(--primary); font-size: 1rem; margin-bottom: 0.3rem; display: flex; justify-content: space-between; }
+    .meta { font-size: 0.85rem; color: var(--muted); margin: 0.2rem 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.5rem 0; }
+    .badge { padding: 0.2rem 0.5rem; border-radius: 12px; font-size: 0.75rem; font-weight: 600; background: #eee; } .badge.active { background: #d1fae5; color: #065f46; } .badge.giro { background: #fef3c7; color: #92400e; }
+    .nav-links { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+    .nav-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.6rem; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 600; color: #fff; }
+    .nav-waze { background: #33ccff; } .nav-google { background: #4285f4; }
+    #map { width: 100%; height: 100%; background: #e9ecef; position: relative; }
+    .legend { position: absolute; bottom: 20px; right: 20px; background: #fff; padding: 0.8rem; border-radius: 8px; box-shadow: var(--shadow); z-index: 1000; font-size: 0.9rem; }
+    .legend-item { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.3rem; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; }
+    .dot.rep { background: #e30613; box-shadow: 0 0 0 1px #e30613; } .dot.afi { background: #0056a6; box-shadow: 0 0 0 1px #0056a6; } .dot.pet { background: #009640; box-shadow: 0 0 0 1px #009640; }
+    .loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(255,255,255,0.9); padding: 1rem 2rem; border-radius: 8px; font-weight: 500; z-index: 500; display: none; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: auto 60vh; } aside { max-height: 45vh; border-right: none; border-bottom: 1px solid var(--border); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⛽ Localizador de Estaciones</h1>
+    <div class="search-box">
+      <input type="text" id="search" placeholder="Buscar por nombre, distrito o dirección...">
+    </div>
+  </header>
+  <main>
+    <aside>
+      <div class="filters">
+        <div class="filter-group">
+          <label>🌐 Red:</label>
+          <select id="f-red"><option value="">Todas</option></select>
+        </div>
+        <div class="filter-group">
+          <label>📍 Zona / Depto:</label>
+          <select id="f-zone"><option value="">Todas</option></select>
+        </div>
+        <div class="filter-group">
+          <label>⛽ Combustibles:</label>
+          <div class="checkboxes">
+            <label><input type="checkbox" value="db5"> DB5</label>
+            <label><input type="checkbox" value="premium"> Premium</label>
+            <label><input type="checkbox" value="glp"> GLP</label>
+            <label><input type="checkbox" value="gnv"> GNV</label>
+            <label><input type="checkbox" value="giro"> Radio Giro 14m</label>
+          </div>
+        </div>
+        <div class="controls">
+          <span class="count-badge" id="count">0 resultados</span>
+          <button class="btn btn-reset" id="reset">🔄 Limpiar</button>
+        </div>
+      </div>
+      <div id="list" class="results-list"></div>
+    </aside>
+    <div style="position:relative; flex:1;">
+      <div id="map"></div>
+      <div class="loading" id="loading">📡 Cargando estaciones...</div>
+      <div class="legend">
+        <strong>Leyenda</strong>
+        <div class="legend-item"><div class="dot rep"></div> Repsol Propia</div>
+        <div class="legend-item"><div class="dot afi"></div> Afiliadas</div>
+        <div class="legend-item"><div class="dot pet"></div> Petroamérica</div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
+  <script>
+    // Configuración de colores por red
+    const NET_COLORS = { 
+      'R-PROPIA': { c:'#e30613', l:'Repsol Propia' }, 
+      'R-AFILIADA': { c:'#0056a6', l:'Afiliadas' }, 
+      'PETROAMERICA': { c:'#009640', l:'Petroamérica' } 
+    };
+
+    // Inicializar mapa
+    const map = L.map('map').setView([-12.0464, -77.0428], 11);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+    const cluster = L.markerClusterGroup({ showCoverageOnHover: false, spiderfyOnMaxZoom: true, maxClusterRadius: 40 });
+    map.addLayer(cluster);
+
+    let stationsData = [];
+    const loadingEl = document.getElementById('loading');
+
+    // Cargar CSV online
+    Papa.parse('estaciones.csv', {
+      download: true,
+      header: true,
+      skipEmptyLines: true,
+      complete: function(results) {
+        loadingEl.style.display = 'none';
+        stationsData = results.data.filter(r => r.latitud && r.longitud && !isNaN(parseFloat(r.latitud)));
+        initApp();
+      },
+      error: function(err) {
+        loadingEl.textContent = '❌ Error al cargar estaciones.csv. Verifica que esté en la misma carpeta.';
+        loadingEl.style.display = 'block';
+      }
+    });
+
+    function initApp() {
+      // Poblar filtros dinámicamente
+      const redSelect = document.getElementById('f-red');
+      const zoneSelect = document.getElementById('f-zone');
+      const nets = [...new Set(stationsData.map(s => s.red))];
+      const zones = [...new Set(stationsData.map(s => s.zona))].sort();
+      
+      nets.forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = NET_COLORS[n]?.l || n; redSelect.appendChild(o); });
+      zones.forEach(z => { const o = document.createElement('option'); o.value = z; o.textContent = z; zoneSelect.appendChild(o); });
+      
+      applyFilters();
+    }
+
+    function renderUI(filtered) {
+      cluster.clearLayers();
+      document.getElementById('list').innerHTML = '';
+      document.getElementById('count').textContent = `${filtered.length} estaciones`;
+
+      filtered.forEach(s => {
+        const net = NET_COLORS[s.red] || { c:'#666', l:s.red };
+        const b = [];
+        if(s.db5?.toUpperCase() === 'SI') b.push('<span class="badge active">DB5</span>');
+        if(s.premium?.toUpperCase() === 'SI') b.push('<span class="badge active">Prem</span>');
+        if(s.glp?.toUpperCase() === 'SI') b.push('<span class="badge active">GLP</span>');
+        if(s.gnv?.toUpperCase() === 'SI') b.push('<span class="badge active">GNV</span>');
+        if(s.radio_giro?.toUpperCase() === 'SI') b.push('<span class="badge giro">🚛 Radio 14m</span>');
+
+        const html = `
+          <div class="station-card" onclick="mapFly(${s.latitud},${s.longitud})">
+            <h3>${s.nombre} <span style="font-size:0.8rem;color:${net.c}">(${net.l})</span></h3>
+            <div class="meta">📍 ${s.distrito}</div>
+            <div class="meta">🏠 ${s.direccion}</div>
+            <div class="badges">${b.join('')}</div>
+            <div class="nav-links">
+              <a href="https://waze.com/ul?ll=${s.latitud},${s.longitud}&navigate=yes" target="_blank" class="nav-btn nav-waze">🚗 Waze</a>
+              <a href="https://www.google.com/maps/dir/?api=1&destination=${s.latitud},${s.longitud}&travelmode=driving" target="_blank" class="nav-btn nav-google">🗺️ Maps</a>
+            </div>
+          </div>`;
+        document.getElementById('list').insertAdjacentHTML('beforeend', html);
+
+        // Marcador en mapa
+        const icon = L.divIcon({ 
+          className: 'custom-marker', 
+          html: `<div style="width:14px;height:14px;background:${net.c};border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px ${net.c}"></div>`, 
+          iconSize: [14,14], iconAnchor: [7,7] 
+        });
+        const m = L.marker([parseFloat(s.latitud), parseFloat(s.longitud)], { icon });
+        m.bindPopup(`<b>${s.nombre}</b><br>${s.direccion}<br><a href="https://waze.com/ul?ll=${s.latitud},${s.longitud}&navigate=yes" style="display:inline-block;margin-top:5px;background:#33ccff;color:#fff;padding:4px 8px;border-radius:4px;text-decoration:none;">🚗 Ir con Waze</a>`);
+        cluster.addLayer(m);
+      });
+    }
+
+    function applyFilters() {
+      if(!stationsData.length) return;
+      const txt = document.getElementById('search').value.toLowerCase();
+      const r = document.getElementById('f-red').value;
+      const z = document.getElementById('f-zone').value;
+      const fuels = Array.from(document.querySelectorAll('.checkboxes input:checked')).map(i => i.value);
+
+      const filtered = stationsData.filter(s => {
+        if(txt && !`${s.nombre} ${s.direccion} ${s.distrito}`.toLowerCase().includes(txt)) return false;
+        if(r && s.red !== r) return false;
+        if(z && s.zona !== z) return false;
+        if(fuels.includes('db5') && s.db5?.toUpperCase() !== 'SI') return false;
+        if(fuels.includes('premium') && s.premium?.toUpperCase() !== 'SI') return false;
+        if(fuels.includes('glp') && s.glp?.toUpperCase() !== 'SI') return false;
+        if(fuels.includes('gnv') && s.gnv?.toUpperCase() !== 'SI') return false;
+        if(fuels.includes('giro') && s.radio_giro?.toUpperCase() !== 'SI') return false;
+        return true;
+      });
+      renderUI(filtered);
+    }
+
+    function mapFly(lat, lng) { map.flyTo([lat, lng], 15, { duration: 1.2 }); }
+
+    // Event Listeners
+    document.getElementById('search').addEventListener('input', applyFilters);
+    document.getElementById('f-red').addEventListener('change', applyFilters);
+    document.getElementById('f-zone').addEventListener('change', applyFilters);
+    document.querySelectorAll('.checkboxes input').forEach(c => c.addEventListener('change', applyFilters));
+    document.getElementById('reset').addEventListener('click', () => {
+      document.getElementById('search').value = '';
+      document.getElementById('f-red').value = '';
+      document.getElementById('f-zone').value = '';
+      document.querySelectorAll('.checkboxes input').forEach(c => c.checked = false);
+      applyFilters();
+    });
+  </script>
+</body>
+</html>
